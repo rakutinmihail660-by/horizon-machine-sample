@@ -25,6 +25,16 @@ struct Sample {
 
 #[mod_api::horizon_mod]
 impl Hooks for Sample {
+    fn server_tick_rate_changed(
+        &self,
+        host: &mut dyn ServerHost,
+        _: &mut ServerTickRateChangedEvent,
+    ) {
+        let _ = host
+            .messages()
+            .broadcast(Text::literal("Machine Sample: tick-rate update observed."));
+    }
+
     fn server_about_to_start(&self, _: &mut dyn ServerHost, _: &mut ServerAboutToStartEvent) {
         self.recipes.clear();
         if let Ok(mut list) = self.rockets.lock() {
@@ -40,35 +50,85 @@ impl Hooks for Sample {
         self.recipes.clear();
     }
 
-    fn use_item(
+    fn entity_interact(
         &self,
         host: HostSide<'_>,
-        event: &mut UseItemEvent<'_>,
+        event: &mut EntityInteractEvent<'_>,
     ) -> Option<InteractionResult> {
-        if let HostSide::Server(server) = host {
-            if event.item.id() == RPG_ITEM {
-                let pos = event.player.position();
-                let look = event.player.look_angle();
-                let speed = 2.6;
-
-                if let Ok(mut list) = self.rockets.lock() {
-                    list.push(Rocket {
-                        x: pos.x + look.x * 1.5,
-                        y: pos.y + 1.5 + look.y * 1.5,
-                        z: pos.z + look.z * 1.5,
-                        vx: look.x * speed,
-                        vy: look.y * speed,
-                        vz: look.z * speed,
-                        age: 0,
-                    });
-                }
-                let _ = server
-                    .messages()
-                    .broadcast(Text::literal("RPG-7: выстрел!"));
-                return Some(InteractionResult::Success);
-            }
+        match host {
+            HostSide::Server(host) => tour::attachments::inspect(host, event),
+            HostSide::Client(_) => None,
         }
-        None
+    }
+
+    fn add_server_reload_listeners(
+        &self,
+        _: &dyn Host,
+        event: &mut AddServerReloadListenersEvent<'_>,
+    ) {
+        tour::reload::server(event);
+    }
+
+    fn add_client_reload_listeners(
+        &self,
+        _: &dyn ClientHost,
+        event: &mut AddClientReloadListenersEvent<'_>,
+    ) {
+        tour::reload::client(event);
+    }
+
+    fn input_key(&self, host: &mut dyn ClientHost, event: &mut InputKeyEvent<'_>) {
+        tour::client::input(host, event);
+    }
+
+    fn register_commands(&self, _: &mut dyn ServerHost, event: &mut RegisterCommandsEvent<'_>) {
+        tour::services::register(event);
+        tour::fluids::register(event);
+        event
+            .commands
+            .push(Command::op("machine_sample rpg <yaw:float> <pitch:float>", 0));
+    }
+
+    fn run_mod_command(
+        &self,
+        host: &mut dyn ServerHost,
+        event: &mut RunModCommandEvent<'_>,
+    ) -> Flow {
+        if event.command.literals == ["machine_sample", "rpg"] {
+            let [x, y, z] = event.command.position;
+            let yaw = match event.command.argument("yaw") {
+                Some(CommandArgumentValue::Float(v)) => (*v as f64).to_radians(),
+                _ => 0.0,
+            };
+            let pitch = match event.command.argument("pitch") {
+                Some(CommandArgumentValue::Float(v)) => (*v as f64).to_radians(),
+                _ => -0.15,
+            };
+            let dx = -yaw.sin() * pitch.cos();
+            let dy = -pitch.sin();
+            let dz = yaw.cos() * pitch.cos();
+            let speed = 2.6;
+
+            if let Ok(mut list) = self.rockets.lock() {
+                list.push(Rocket {
+                    x: x + dx * 1.5,
+                    y: y + 1.5 + dy * 1.5,
+                    z: z + dz * 1.5,
+                    vx: dx * speed,
+                    vy: dy * speed,
+                    vz: dz * speed,
+                    age: 0,
+                });
+            }
+            let _ = host
+                .commands()
+                .feedback(Text::literal("RPG-7: ракета запущена!"));
+            return Flow::Cancel;
+        }
+        if matches!(tour::services::run(host, event), Flow::Cancel) {
+            return Flow::Cancel;
+        }
+        tour::fluids::run(host, event, self.machine.get().copied())
     }
 
     fn server_tick(&self, host: &mut dyn ServerHost, _: &mut ServerTickEvent) {
@@ -86,60 +146,7 @@ impl Hooks for Sample {
             r.z += r.vz;
             r.age += 1;
 
-            let hit = !host.world().is_air(BlockPos::new(
-                r.x.floor() as i32,
-                r.y.floor() as i32,
-                r.z.floor() as i32,
-            ));
-
-            if hit || r.age > 100 {
-                let cmd = format!(
-                    "summon minecraft:tnt {:.2} {:.2} {:.2} {{fuse:0}}",
-                    r.x, r.y, r.z
-                );
-                let _ = host.commands().run_silent(&cmd);
-                list.remove(i);
-            } else {
-                let trail = format!(
-                    "particle minecraft:flame {:.2} {:.2} {:.2} 0 0 0 0.01 2",
-                    r.x, r.y, r.z
-                );
-                let _ = host.commands().run_silent(&trail);
-                i += 1;
-            }
-        }
-    }
-
-    fn register(&self, registrar: &mut dyn Registrar, _: &RegistrationContext) {
-        registrar.register_recipe_type(PROCESSING_RECIPE_TYPE);
-        registrar.register_raw_recipe_serializer(PROCESSING_SERIALIZER, PROCESSING_RECIPE_TYPE);
-        let _ = registrar.item_key(RPG_ITEM);
-        let machine_block = registrar.block_key(MACHINE);
-        registrar.block_container(&machine_block, container());
-        registrar.block_fluids(&machine_block, tour::fluids::tanks());
-        registrar.block_energy(&machine_block, tour::energy::buffer());
-        let _ = self.machine.set(machine_block);
-        let pipe = registrar.block_key(PIPE);
-        tour::client::register(registrar);
-        let automatic_input = tour::policy::register(registrar);
-        let machine = registrar
-            .block_entity_type("machine")
-            .blocks(&[MACHINE])
-            .build();
-        registrar
-            .block_entity_part(
-                &machine,
-                machine::Machine {
-                    pipe,
-                    automatic_input,
-                    recipes: self.recipes.clone(),
-                },
-            )
-            .expect("native block entity type");
-    }
-}
-
-fn container() -> ModContainer {
+            if r.age > 35 || r.y  ModContainer {
     ModContainer {
         slots: 5,
         faces: std::array::from_fn(|_| vec![0, 1]),
