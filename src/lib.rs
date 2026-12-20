@@ -146,10 +146,7 @@ impl Hooks for Sample {
             r.age += 1;
 
             if r.age > 35 || !(r.y > -64.0) {
-                let msg = format!(
-                    "RPG-7: взрыв в точке ({:.1}, {:.1}, {:.1})",
-                    r.x, r.y, r.z
-                );
+                let msg = format!("RPG-7: взрыв в точке ({:.1}, {:.1}, {:.1})", r.x, r.y, r.z);
                 let _ = host.messages().broadcast(Text::literal(msg));
                 list.remove(i);
             } else {
