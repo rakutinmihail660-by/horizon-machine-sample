@@ -97,7 +97,9 @@ impl Hooks for Sample {
         if event.command.literals == ["machine_sample", "rpg"] {
             let [x, y, z] = event.command.position;
             let yaw = match event.command.argument("yaw") {
-                Some(CommandArgumentValue::String(s)) => s.parse::<f64>().unwrap_or(0.0).to_radians(),
+                Some(CommandArgumentValue::String(s)) => {
+                    s.parse::<f64>().unwrap_or(0.0).to_radians()
+                }
                 _ => 0.0,
             };
             let pitch = match event.command.argument("pitch") {
@@ -106,6 +108,7 @@ impl Hooks for Sample {
                 }
                 _ => -0.15,
             };
+            
             let dx = -yaw.sin() * pitch.cos();
             let dy = -pitch.sin();
             let dz = yaw.cos() * pitch.cos();
