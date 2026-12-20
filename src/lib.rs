@@ -40,7 +40,11 @@ impl Hooks for Sample {
         self.recipes.clear();
     }
 
-    fn use_item(&self, host: HostSide<'_>, event: &mut UseItemEvent<'_>) -> Option<InteractionResult> {
+    fn use_item(
+        &self,
+        host: HostSide<'_>,
+        event: &mut UseItemEvent<'_>,
+    ) -> Option<InteractionResult> {
         if let HostSide::Server(server) = host {
             if event.item.id() == RPG_ITEM {
                 let pos = event.player.position();
