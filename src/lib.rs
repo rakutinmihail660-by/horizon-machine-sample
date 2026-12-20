@@ -4,7 +4,6 @@ mod processing;
 mod tour;
 
 use mod_api::*;
-use std::sync::Mutex;
 
 struct Rocket {
     x: f64,
@@ -20,7 +19,7 @@ struct Rocket {
 struct Sample {
     recipes: std::sync::Arc<processing::ProcessingRecipes>,
     machine: std::sync::OnceLock<BlockKey>,
-    rockets: Mutex<Vec<Rocket>>,
+    rockets: std::sync::Mutex<Vec<Rocket>>,
 }
 
 #[mod_api::horizon_mod]
@@ -136,7 +135,7 @@ impl Hooks for Sample {
             return;
         };
         let mut i = 0;
-        while i < list.len() {
+        while i != list.len() {
             let r = &mut list[i];
             r.vy -= 0.04;
             r.vx *= 0.99;
@@ -146,7 +145,49 @@ impl Hooks for Sample {
             r.z += r.vz;
             r.age += 1;
 
-            if r.age > 35 || r.y  ModContainer {
+            if r.age > 35 || !(r.y > -64.0) {
+                let msg = format!(
+                    "RPG-7: взрыв в точке ({:.1}, {:.1}, {:.1})",
+                    r.x, r.y, r.z
+                );
+                let _ = host.messages().broadcast(Text::literal(msg));
+                list.remove(i);
+            } else {
+                i += 1;
+            }
+        }
+    }
+
+    fn register(&self, registrar: &mut dyn Registrar, _: &RegistrationContext) {
+        registrar.register_recipe_type(PROCESSING_RECIPE_TYPE);
+        registrar.register_raw_recipe_serializer(PROCESSING_SERIALIZER, PROCESSING_RECIPE_TYPE);
+        let _ = registrar.item_key(RPG_ITEM);
+        let machine_block = registrar.block_key(MACHINE);
+        registrar.block_container(&machine_block, container());
+        registrar.block_fluids(&machine_block, tour::fluids::tanks());
+        registrar.block_energy(&machine_block, tour::energy::buffer());
+        let _ = self.machine.set(machine_block);
+        let pipe = registrar.block_key(PIPE);
+        tour::client::register(registrar);
+        let automatic_input = tour::policy::register(registrar);
+        let machine = registrar
+            .block_entity_type("machine")
+            .blocks(&[MACHINE])
+            .build();
+        registrar
+            .block_entity_part(
+                &machine,
+                machine::Machine {
+                    pipe,
+                    automatic_input,
+                    recipes: self.recipes.clone(),
+                },
+            )
+            .expect("native block entity type");
+    }
+}
+
+fn container() -> ModContainer {
     ModContainer {
         slots: 5,
         faces: std::array::from_fn(|_| vec![0, 1]),
