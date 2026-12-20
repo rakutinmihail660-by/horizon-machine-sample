@@ -84,7 +84,7 @@ impl Hooks for Sample {
         tour::services::register(event);
         tour::fluids::register(event);
         event.commands.push(Command::op(
-            "machine_sample rpg <yaw:float> <pitch:float>",
+            "machine_sample rpg <yaw:word> <pitch:word>",
             0,
         ));
     }
@@ -97,11 +97,13 @@ impl Hooks for Sample {
         if event.command.literals == ["machine_sample", "rpg"] {
             let [x, y, z] = event.command.position;
             let yaw = match event.command.argument("yaw") {
-                Some(CommandArgumentValue::Float(v)) => (*v as f64).to_radians(),
+                Some(CommandArgumentValue::String(s)) => s.parse::<f64>().unwrap_or(0.0).to_radians(),
                 _ => 0.0,
             };
             let pitch = match event.command.argument("pitch") {
-                Some(CommandArgumentValue::Float(v)) => (*v as f64).to_radians(),
+                Some(CommandArgumentValue::String(s)) => {
+                    s.parse::<f64>().unwrap_or(-8.5).to_radians()
+                }
                 _ => -0.15,
             };
             let dx = -yaw.sin() * pitch.cos();
