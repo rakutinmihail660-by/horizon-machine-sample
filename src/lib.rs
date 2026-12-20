@@ -83,9 +83,10 @@ impl Hooks for Sample {
     fn register_commands(&self, _: &mut dyn ServerHost, event: &mut RegisterCommandsEvent<'_>) {
         tour::services::register(event);
         tour::fluids::register(event);
-        event
-            .commands
-            .push(Command::op("machine_sample rpg <yaw:float> <pitch:float>", 0));
+        event.commands.push(Command::op(
+            "machine_sample rpg <yaw:float> <pitch:float>",
+            0,
+        ));
     }
 
     fn run_mod_command(
