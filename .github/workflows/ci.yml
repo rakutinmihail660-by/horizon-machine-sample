@@ -17,7 +17,7 @@ jobs:
       - name: Install native build dependencies
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev zip
       - name: Install pinned Rust
-        run: rustup toolchain install 1.99.1 --profile minimal --component clippy --target wasm32-unknown-unknown aarch64-linux-android
+        run: rustup toolchain install 1.99.1 --profile minimal --component clippy --target wasm32-unknown-unknown --target aarch64-linux-android
       - name: Write the pinned API source to .horizon/sdk/api
         run: |
           rev=$(python3 -c "import tomllib; print(tomllib.load(open('horizon-mod.toml','rb'))['native']['horizon'])")
