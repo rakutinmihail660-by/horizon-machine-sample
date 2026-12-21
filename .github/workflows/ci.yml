@@ -17,23 +17,27 @@ jobs:
       - name: Install native build dependencies
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev zip
       - name: Install pinned Rust
-        run: rustup toolchain install 1.99.1 --profile minimal --component clippy --target wasm32-unknown-unknown
+        run: rustup toolchain install 1.99.1 --profile minimal --component clippy --target aarch64-linux-android
       - name: Write the pinned API source to .horizon/sdk/api
         run: |
           rev=$(python3 -c "import tomllib; print(tomllib.load(open('horizon-mod.toml','rb'))['native']['horizon'])")
           repo="arismoko/horizon"
-          git clone --no-checkout "https://github.com/$repo" "$RUNNER_TEMP/horizon"
+          git clone --no-checkout "https://github.com" "$RUNNER_TEMP/horizon"
           git -C "$RUNNER_TEMP/horizon" fetch origin "$rev"
           git -C "$RUNNER_TEMP/horizon" checkout --detach "$rev"
           python3 "$RUNNER_TEMP/horizon/tools/sdk_api_source.py" build .horizon/sdk/api
       - run: cargo fetch --locked
       - run: cargo clippy --workspace --all-targets --locked --offline
       - run: cargo test --workspace --locked --offline
-      - name: Build WASM and package .hmod
+      - name: Build Android .so and package .hmod
         run: |
-          cargo build --release --target wasm32-unknown-unknown --locked --offline
+          NDK_BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android24-clang"
+          export CC_aarch64_linux_android="$NDK_BIN/aarch64-linux-android24-clang"
+          export AR_aarch64_linux_android="$NDK_BIN/llvm-ar"
+          cargo build --release --target aarch64-linux-android --locked --offline
           mkdir -p dist
-          cp target/wasm32-unknown-unknown/release/*.wasm dist/mod.wasm
+          cp target/aarch64-linux-android/release/*.so dist/
           cp horizon-mod.toml dist/
           cp -r assets dist/ 2>/dev/null || true
           cd dist && zip -r ../squad_rpg.hmod .
