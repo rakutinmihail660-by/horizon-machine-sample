@@ -108,7 +108,6 @@ impl Hooks for Sample {
                 }
                 _ => -0.15,
             };
-            
             let dx = -yaw.sin() * pitch.cos();
             let dy = -pitch.sin();
             let dz = yaw.cos() * pitch.cos();
