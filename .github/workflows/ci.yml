@@ -22,7 +22,7 @@ jobs:
         run: |
           rev=$(python3 -c "import tomllib; print(tomllib.load(open('horizon-mod.toml','rb'))['native']['horizon'])")
           repo="arismoko/horizon"
-          git clone --no-checkout "https://github.com" "$RUNNER_TEMP/horizon"
+          git clone --no-checkout "https://github.com/$repo" "$RUNNER_TEMP/horizon"
           git -C "$RUNNER_TEMP/horizon" fetch origin "$rev"
           git -C "$RUNNER_TEMP/horizon" checkout --detach "$rev"
           python3 "$RUNNER_TEMP/horizon/tools/sdk_api_source.py" build .horizon/sdk/api
