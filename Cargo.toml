@@ -5,7 +5,8 @@ edition = "2024"
 rust-version = "1.95"
 license = "MIT"
 description = "A minimal native Horizon mod"
-
+[lib]
+crate-type = ["cdylib", "rlib"]
 [dependencies]
 horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }
 
